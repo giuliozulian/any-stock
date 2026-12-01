@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import styles from './AlertTargets.module.css'
+import { useLiveQuote } from './live-quotes'
 
 interface Props {
   symbol: string
@@ -34,6 +35,8 @@ function Target({ kind, level, reached, price }: { kind: 'entry' | 'sell'; level
 
 export function AlertTargets({ symbol, entryPrice, sellPrice, entryTriggered, sellTriggered, price = null }: Props) {
   const router = useRouter()
+  // Same live feed as the price shown beside it; the snapshot price can be hours old.
+  const livePrice = useLiveQuote(symbol)?.price ?? price
   const [open, setOpen] = useState(false)
   const [entry, setEntry] = useState(entryPrice?.toString() ?? '')
   const [sell, setSell] = useState(sellPrice?.toString() ?? '')
@@ -80,8 +83,8 @@ export function AlertTargets({ symbol, entryPrice, sellPrice, entryTriggered, se
         </svg>
         {hasTargets ? (
           <>
-            {entryPrice !== null && <Target kind="entry" level={entryPrice} reached={entryTriggered} price={price} />}
-            {sellPrice !== null && <Target kind="sell" level={sellPrice} reached={sellTriggered} price={price} />}
+            {entryPrice !== null && <Target kind="entry" level={entryPrice} reached={entryTriggered} price={livePrice} />}
+            {sellPrice !== null && <Target kind="sell" level={sellPrice} reached={sellTriggered} price={livePrice} />}
             <span className={styles.edit}>
               <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
                 <path d="m10.8 3.2 2 2M3 13l.6-2.6 7.2-7.2 2 2-7.2 7.2L3 13Z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
