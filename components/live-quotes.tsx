@@ -107,3 +107,10 @@ export function LiveStamp({ symbol, fallback }: { symbol: string; fallback: stri
   if (!quote) return <>{fallback}</>
   return <>Live · {new Date(quote.at).toLocaleTimeString('it-IT')}</>
 }
+
+// Extended-hours move against the live regular-session price; the snapshot price can be hours old.
+export function LiveExtPct({ symbol, extPrice, initialPrice, tones }: { symbol: string; extPrice: number; initialPrice: number; tones: Tones }) {
+  const price = useLiveQuote(symbol)?.price ?? initialPrice
+  const pct = price > 0 ? ((extPrice - price) / price) * 100 : null
+  return <span className={toneOf(pct, tones)}>{pct === null ? '—' : signedPct(pct)}</span>
+}

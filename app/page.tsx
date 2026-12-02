@@ -10,7 +10,7 @@ import { RemoveStockButton } from '@/components/RemoveStockButton'
 import { PriceChart } from '@/components/PriceChart'
 import { AlertTargets } from '@/components/AlertTargets'
 import { CompareSelectionProvider, CompareCheckbox, CompareBar } from '@/components/CompareSelection'
-import { LiveChange, LivePrice, LiveSince } from '@/components/live-quotes'
+import { LiveChange, LiveExtPct, LivePrice, LiveSince } from '@/components/live-quotes'
 import { WatchlistSummary } from '@/components/WatchlistSummary'
 import { SortableWatchlist } from '@/components/SortableWatchlist'
 import { getIntradayHistory } from '@/lib/history'
@@ -78,9 +78,8 @@ async function WatchlistTable({ searchParams }: { searchParams: Promise<Search> 
     const latest = stock.snapshots[0]
     const ext = extended[idx]
     const entry = firstSnapshots[idx]
-    const extPct = ext && latest ? ((ext.close - latest.price) / latest.price) * 100 : null
     const sincePct = latest && entry && entry.price > 0 ? ((latest.price - entry.price) / entry.price) * 100 : null
-    return { stock, latest, ext, extPct, sincePct, entryPrice: entry?.price ?? null, sector: sectors[idx] }
+    return { stock, latest, ext, sincePct, entryPrice: entry?.price ?? null, sector: sectors[idx] }
   })
   const sectorList = [...new Set(all.map((r) => r.sector).filter((x): x is string => Boolean(x)))].sort((a, b) => a.localeCompare(b))
   const view = parseView(params, sectorList)
@@ -241,7 +240,7 @@ async function WatchlistTable({ searchParams }: { searchParams: Promise<Search> 
         listClassName={styles.list}
         rowClassName={styles.row}
         canReorder={canReorder}
-        rows={rows.map(({ stock, latest, ext, extPct, entryPrice, sector }) => {
+        rows={rows.map(({ stock, latest, ext, entryPrice, sector }) => {
           const changeTone = latest ? tone(latest.changePct) : styles.dash
           return {
             symbol: stock.symbol,
@@ -256,10 +255,10 @@ async function WatchlistTable({ searchParams }: { searchParams: Promise<Search> 
                 </div>
                 <div className={styles.meta}>
                   {sector && <span className={styles.sectorTag} style={{ '--hue': sectorHue(sector) } as React.CSSProperties}>{sector}</span>}
-                  {ext && extPct !== null && (
+                  {ext && latest && (
                     <span className={styles.extCell}>
                       {ext.session === 'pre' ? 'Pre-market' : 'After-hours'} ${ext.close.toFixed(2)}{' '}
-                      <span className={tone(extPct)}>{signed(extPct)}</span>
+                      <LiveExtPct symbol={stock.symbol} extPrice={ext.close} initialPrice={latest.price} tones={tones} />
                     </span>
                   )}
                   <AlertTargets
