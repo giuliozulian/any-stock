@@ -9,6 +9,13 @@ export const DISCOUNT_RATE = 0.09
 export const TERMINAL_GROWTH = 0.025
 export const DCF_GROWTH_MAX = 12
 
+// DCF scenarios, relative to the base case: growth is multiplied by `growthFactor`, the discount rate and the terminal growth are moved or replaced.
+export const DCF_BEAR = { growthFactor: 0.5, discountDelta: 0.01, terminalGrowth: 0.015 }
+export const DCF_BULL = { growthFactor: 1.25, discountDelta: -0.005, terminalGrowth: 0.03 }
+
+// Upper bound, in %, of the search for the growth the price implies. Above it the price is reported as asking for more than this.
+export const DCF_IMPLIED_GROWTH_MAX = 40
+
 // Graham with growth and Lynch.
 export const GRAHAM_GROWTH_MAX = 15
 export const LYNCH_PE_MIN = 5

@@ -144,3 +144,55 @@
   color: var(--muted);
   font-size: 12.5px;
 }
+
+.dcf {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+  text-align: center;
+}
+
+.dcfTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.dcfCases {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.dcfCases li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 4px;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+  font-size: 13px;
+}
+
+.dcfCases strong {
+  font-size: 20px;
+}
+
+.dcfAbove {
+  color: var(--gain-bright);
+}
+
+.dcfBelow {
+  color: var(--loss-bright);
+}
+
+.dcf .caption {
+  margin: 0 auto;
+}

@@ -1,4 +1,4 @@
-import { fairValue, type FairValueInput } from '@/lib/fair-value'
+import { fairValue, type DcfInsight, type FairValueInput } from '@/lib/fair-value'
 import { AAA_YIELD, DISCOUNT_RATE, VALUATION_TUNED_ON } from '@/lib/valuation-config'
 import { FairValueScale } from './FairValueScale'
 import type { AltmanResult } from '@/lib/solidity'
@@ -46,6 +46,47 @@ function AltmanBlock({ altman }: { altman: AltmanResult }) {
 }
 
 const money = (v: number) => v.toFixed(2)
+
+function impliedText({ pct, bound, historicalPct }: DcfInsight['impliedGrowth']) {
+  const history = `Utili degli ultimi 5 anni: ${historicalPct.toFixed(1)}% annuo.`
+  if (bound === 'below') return `Anche senza crescita il flusso di cassa vale più del prezzo. ${history}`
+  if (bound === 'above') return `Il prezzo richiede una crescita dei flussi di cassa oltre il ${pct.toFixed(0)}% annuo per 10 anni. ${history}`
+  return `Il prezzo richiede una crescita dei flussi di cassa del ${pct.toFixed(1)}% annuo per 10 anni. ${history}`
+}
+
+function DcfBlock({ dcf, price }: { dcf: DcfInsight; price: number }) {
+  const cases = [
+    ['Prudente', dcf.scenarios.bear],
+    ['Base', dcf.scenarios.base],
+    ['Ottimista', dcf.scenarios.bull],
+  ] as const
+  return (
+    <div className={styles.dcf}>
+      <h3 className={styles.dcfTitle}>
+        Flussi di cassa in tre scenari
+        <InfoTip
+          label="Come sono calcolati gli scenari"
+          source="Stessi dati del valore equo (Finnhub)"
+          formula="Base: crescita e sconto del modello. Prudente: crescita dimezzata, sconto +1 punto, crescita finale 1,5%. Ottimista: crescita ×1,25, sconto −0,5 punti, crescita finale 3%"
+        >
+          <strong>Tre scenari</strong>
+          <span>Mostrano quanto cambia il valore dei flussi di cassa se le ipotesi sono più prudenti o più ottimiste. Non entrano nell’intervallo del valore equo.</span>
+          <span>La crescita richiesta dal prezzo è quella che rende il valore base uguale al prezzo di oggi.</span>
+        </InfoTip>
+      </h3>
+      <ul className={styles.dcfCases}>
+        {cases.map(([label, value]) => (
+          <li key={label} data-scenario={label}>
+            <span>{label}</span>
+            <strong>${money(value)}</strong>
+            <span className={value >= price ? styles.dcfAbove : styles.dcfBelow}>{value >= price ? 'sopra' : 'sotto'} il prezzo</span>
+          </li>
+        ))}
+      </ul>
+      <p className={styles.caption}>{impliedText(dcf.impliedGrowth)}</p>
+    </div>
+  )
+}
 
 export function FairValueCard({ input, altman = null, embedded = false }: { input: FairValueInput; altman?: AltmanResult | null; embedded?: boolean }) {
   const result = fairValue(input)
@@ -95,6 +136,7 @@ export function FairValueCard({ input, altman = null, embedded = false }: { inpu
         )}
         {altman && <AltmanBlock altman={altman} />}
       </div>
+      {result?.dcf && <DcfBlock dcf={result.dcf} price={input.price} />}
       {result && (
         <details className={styles.details}>
           <summary>Come si arriva a questa stima</summary>

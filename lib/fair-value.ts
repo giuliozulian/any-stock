@@ -1,6 +1,9 @@
 import {
   AAA_YIELD,
+  DCF_BEAR,
+  DCF_BULL,
   DCF_GROWTH_MAX,
+  DCF_IMPLIED_GROWTH_MAX,
   DISCOUNT_RATE,
   GRAHAM_GROWTH_MAX,
   LYNCH_PE_MAX,
@@ -45,9 +48,29 @@ export interface FairValueSummary {
   premiumPct: number | null
 }
 
+// The cash flow model under a pessimistic, a base and an optimistic set of assumptions. `base` is the value of the model itself.
+export interface DcfScenarios {
+  bear: number
+  base: number
+  bull: number
+}
+
+// Yearly growth of free cash flow the price asks for, to be worth what it costs. `bound` says whether the search hit its floor (0%) or its ceiling.
+export interface ImpliedGrowth {
+  pct: number
+  bound: 'exact' | 'below' | 'above'
+  historicalPct: number
+}
+
+export interface DcfInsight {
+  scenarios: DcfScenarios
+  impliedGrowth: ImpliedGrowth
+}
+
 export interface FairValueResult extends FairValueSummary {
   models: FairValueModel[]
   excluded: ExcludedModel[]
+  dcf: DcfInsight | null
 }
 
 const LABELS: Record<FairValueKey, string> = {
@@ -69,17 +92,42 @@ export function lynchValue(eps: number, growthPct: number, dividendYieldPct: num
   return eps * clamp(growthPct + dividendYieldPct, LYNCH_PE_MIN, LYNCH_PE_MAX)
 }
 
-// Ten years of free cash flow per share growing at `growthPct`, plus a terminal value, all discounted.
-function cashFlowValue(fcfPerShare: number, growthPct: number): number {
-  const g = clamp(growthPct, 0, DCF_GROWTH_MAX) / 100
+// Ten years of free cash flow per share growing at `growthPct` (in %), plus a terminal value, all discounted.
+function dcfValue(fcfPerShare: number, growthPct: number, discountRate: number, terminalGrowth: number): number {
+  const g = growthPct / 100
   let value = 0
   let cf = fcfPerShare
   for (let year = 1; year <= 10; year++) {
     cf *= 1 + g
-    value += cf / (1 + DISCOUNT_RATE) ** year
+    value += cf / (1 + discountRate) ** year
   }
-  const terminal = (cf * (1 + TERMINAL_GROWTH)) / (DISCOUNT_RATE - TERMINAL_GROWTH)
-  return value + terminal / (1 + DISCOUNT_RATE) ** 10
+  const terminal = (cf * (1 + terminalGrowth)) / (discountRate - terminalGrowth)
+  return value + terminal / (1 + discountRate) ** 10
+}
+
+function cashFlowValue(fcfPerShare: number, growthPct: number): number {
+  return dcfValue(fcfPerShare, clamp(growthPct, 0, DCF_GROWTH_MAX), DISCOUNT_RATE, TERMINAL_GROWTH)
+}
+
+function dcfScenarios(fcfPerShare: number, growthPct: number): DcfScenarios {
+  const growth = clamp(growthPct, 0, DCF_GROWTH_MAX)
+  const run = (s: typeof DCF_BEAR) => dcfValue(fcfPerShare, growth * s.growthFactor, DISCOUNT_RATE + s.discountDelta, s.terminalGrowth)
+  return { bear: run(DCF_BEAR), base: cashFlowValue(fcfPerShare, growthPct), bull: run(DCF_BULL) }
+}
+
+// Reverse DCF: the growth at which the base case is worth exactly the price. The value rises with growth, so a bisection finds it.
+export function impliedGrowth(fcfPerShare: number, price: number, historicalPct: number): ImpliedGrowth {
+  const at = (g: number) => dcfValue(fcfPerShare, g, DISCOUNT_RATE, TERMINAL_GROWTH)
+  if (at(0) >= price) return { pct: 0, bound: 'below', historicalPct }
+  if (at(DCF_IMPLIED_GROWTH_MAX) <= price) return { pct: DCF_IMPLIED_GROWTH_MAX, bound: 'above', historicalPct }
+  let lo = 0
+  let hi = DCF_IMPLIED_GROWTH_MAX
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2
+    if (at(mid) < price) lo = mid
+    else hi = mid
+  }
+  return { pct: (lo + hi) / 2, bound: 'exact', historicalPct }
 }
 
 export function buildFairValueInput(
@@ -96,13 +144,17 @@ export function buildFairValueInput(
   }
 }
 
+function fcfPerShare({ price, priceToFcf }: FairValueInput): number | null {
+  return isNum(priceToFcf) && priceToFcf > 0 && isNum(price) && price > 0 ? price / priceToFcf : null
+}
+
 // Every model is applied only when its data make sense; a model left out says why.
 export function fairValueModels(input: FairValueInput): { models: FairValueModel[]; excluded: ExcludedModel[] } {
-  const { price, bookValuePerShare, epsGrowth5Y, dividendYield, priceToFcf } = input
+  const { price, bookValuePerShare, epsGrowth5Y, dividendYield } = input
   const eps = isNum(input.epsTTM) && input.epsTTM > 0 ? input.epsTTM : null
   const growth = isNum(epsGrowth5Y) ? epsGrowth5Y : null
   const dividend = isNum(dividendYield) ? dividendYield : 0
-  const fcf = isNum(priceToFcf) && priceToFcf > 0 && isNum(price) && price > 0 ? price / priceToFcf : null
+  const fcf = fcfPerShare(input)
 
   const models: FairValueModel[] = []
   const excluded: ExcludedModel[] = []
@@ -152,5 +204,12 @@ export function summarizeModels(models: FairValueModel[], price: number): FairVa
 export function fairValue(input: FairValueInput): FairValueResult | null {
   const { models, excluded } = fairValueModels(input)
   const summary = summarizeModels(models, input.price)
-  return summary ? { ...summary, models, excluded } : null
+  if (!summary) return null
+  const fcf = fcfPerShare(input)
+  const growth = input.epsGrowth5Y
+  const dcf: DcfInsight | null =
+    fcf !== null && isNum(growth) && models.some((model) => model.key === 'cash-flow')
+      ? { scenarios: dcfScenarios(fcf, growth), impliedGrowth: impliedGrowth(fcf, input.price, growth) }
+      : null
+  return { ...summary, models, excluded, dcf }
 }

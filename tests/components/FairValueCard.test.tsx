@@ -41,6 +41,20 @@ describe('FairValueCard', () => {
     expect(screen.queryByText(/% sotto/)).not.toBeInTheDocument()
   })
 
+  it('shows the three DCF scenarios and the growth the price asks for', () => {
+    render(<FairValueCard input={agreeing(150)} />)
+    const block = screen.getByText(/flussi di cassa in tre scenari/i).closest('div')!
+    expect(within(block).getByText('Prudente')).toBeInTheDocument()
+    expect(within(block).getByText('Base')).toBeInTheDocument()
+    expect(within(block).getByText('Ottimista')).toBeInTheDocument()
+    expect(within(block).getByText(/richiede una crescita dei flussi di cassa del [\d.]+% annuo/)).toBeInTheDocument()
+  })
+
+  it('leaves the scenarios out when the cash flow model does not apply', () => {
+    render(<FairValueCard input={{ ...agreeing(150), priceToFcf: null }} />)
+    expect(screen.queryByText(/tre scenari/i)).not.toBeInTheDocument()
+  })
+
   it('draws the scale', () => {
     render(<FairValueCard input={agreeing(150)} />)
     expect(screen.getByRole('img', { name: /Prezzo 150\.00/ })).toBeInTheDocument()

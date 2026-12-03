@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildFairValueInput, fairValue, fairValueModels, lynchValue, summarizeModels, type FairValueInput, type FairValueModel } from '@/lib/fair-value'
+import { buildFairValueInput, fairValue, fairValueModels, impliedGrowth, lynchValue, summarizeModels, type FairValueInput, type FairValueModel } from '@/lib/fair-value'
 
 // Free cash flow per share of 6 on a price of 100: priceToFcf = 100 / 6.
 const base: FairValueInput = { price: 100, epsTTM: 5, bookValuePerShare: 40, epsGrowth5Y: 10, dividendYield: 1, priceToFcf: 100 / 6 }
@@ -243,5 +243,50 @@ describe('fairValue', () => {
       expect(r.high).toBeCloseTo(1613.14, 0)
       expect(r.reliable).toBe(false)
     })
+  })
+})
+
+describe('DCF scenarios', () => {
+  it('puts the pessimistic case under the base and the optimistic one over it, with the base equal to the cash flow model', () => {
+    const { scenarios } = fairValue(agreeing(150))!.dcf!
+    expect(scenarios.bear).toBeLessThan(scenarios.base)
+    expect(scenarios.bull).toBeGreaterThan(scenarios.base)
+    expect(scenarios.base).toBeCloseTo(valueOf(fairValue(agreeing(150))!, 'cash-flow')!, 6)
+  })
+
+  it('is absent when the cash flow model is left out', () => {
+    expect(fairValue({ ...agreeing(150), priceToFcf: null })!.dcf).toBeNull()
+    expect(fairValue({ ...agreeing(150), priceToFcf: -5 })!.dcf).toBeNull()
+  })
+
+  it('does not change the range of the models', () => {
+    const r = fairValue(agreeing(150))!
+    expect(r.low).toBeCloseTo(106.07, 2)
+    expect(r.high).toBeCloseTo(188.22, 2)
+  })
+})
+
+describe('impliedGrowth', () => {
+  it('finds the growth that makes the base case worth the price', () => {
+    const fcf = 6
+    const target = valueOf(fairValueModels({ ...base, priceToFcf: 100 / fcf, epsGrowth5Y: 8 }), 'cash-flow')!
+    const r = impliedGrowth(fcf, target, 5)
+    expect(r.bound).toBe('exact')
+    expect(r.pct).toBeCloseTo(8, 4)
+    expect(r.historicalPct).toBe(5)
+  })
+
+  it('reports a floor when even zero growth is worth more than the price', () => {
+    expect(impliedGrowth(6, 10, 5)).toMatchObject({ pct: 0, bound: 'below' })
+  })
+
+  it('reports a ceiling when the price asks for more than the search allows', () => {
+    expect(impliedGrowth(1, 100000, 5)).toMatchObject({ pct: 40, bound: 'above' })
+  })
+
+  it('is part of the result, with the historical growth of the input', () => {
+    const { impliedGrowth: ig } = fairValue(agreeing(150))!.dcf!
+    expect(ig.historicalPct).toBe(25)
+    expect(ig.bound).toBe('exact')
   })
 })
